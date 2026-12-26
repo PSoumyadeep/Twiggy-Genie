@@ -30,7 +30,7 @@ async def turn(token, text):
     for word, a in ALLERGENS.items():
         if re.search(rf"\b(no|without|allergic to)\s+{word}", text, re.I) or re.search(rf"\b{word}[- ]free", text, re.I):
             s["avoid"].add(a)
-    limit = re.search(r"(?:under|below|within)\s*(?:₹|rs\.?\s*)?(\d{2,})(?!\s*min)", text, re.I)
+    limit = re.search(r"(?:under|below|within|budget(?: of| to)?|limit(?: of| to)?)\s*(?:₹|rs\.?\s*)?(\d{2,})(?!\s*min)", text, re.I)
     if limit: s["max"] = int(limit[1])
     url = f"http://127.0.0.1:{os.getenv('PORT', 8000)}/mcp"
     async with streamablehttp_client(url, headers={"Authorization": "Bearer " + token}) as (r, w, _):
@@ -76,6 +76,8 @@ async def turn(token, text):
                             if name == "search_restaurants": args["exclude_allergens"] = list(set(args.get("exclude_allergens", [])) | s["avoid"])
                             if name == "preview_order" and s["max"]: args["max_total"] = s["max"]
                             err, out = await call(name, args)
+                            if err and "exceeds limit" in str(out):
+                                out = {"error": out["error"] + ". Do not retry or change the cart. Tell the user, and that they can type budget 600 (any amount) to raise the limit."}
                         if name in ("add_to_cart", "preview_order", "cancel_order"): s["pending"] = None
                         if name == "preview_order" and not err:
                             if any(s["avoid"] & set(i["allergens"]) for i in out["items"]):

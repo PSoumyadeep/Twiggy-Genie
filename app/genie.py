@@ -41,7 +41,12 @@ async def turn(token, text):
                 return res.isError, res.structuredContent or {"error": res.content[0].text}
             pending, s["pending"] = s["pending"], None
             reply = None
-            if pending and YES.fullmatch(text):
+            mine = core.user(core.auth(token))[0]["allergens"]
+            wanted = [n for w, n in ALLERGENS.items() if n in mine and re.search(rf"\bwith\s+{w}", text, re.I)]
+            if wanted:
+                reply = f"I can't add that: your profile lists an allergy to {', '.join(wanted)}. Want a safe dish instead?"
+                s["history"] += [{"role": "user", "content": text}, {"role": "assistant", "content": reply}]
+            elif pending and YES.fullmatch(text):
                 if pending["high_value"] and not pending.get("asked"):
                     s["pending"] = {**pending, "asked": True}
                     reply = f"This is ₹{pending['total']}, above ₹2,000. Reply yes once more to place it."
@@ -57,7 +62,13 @@ async def turn(token, text):
                          for t in (await mcp.list_tools()).tools if t.name != "place_order"]
                 s["history"].append({"role": "user", "content": text})
                 for _ in range(8):
-                    data = await llm([{"role": "system", "content": SYSTEM}] + s["history"], tools)
+                    try:
+                        data = await llm([{"role": "system", "content": SYSTEM}] + s["history"], tools)
+                    except httpx.HTTPError as ex:
+                        print("LLM error", repr(ex))
+                        reply = "The AI model is busy right now. Please check the cart, or try again in a minute."
+                        s["history"].append({"role": "assistant", "content": reply})
+                        break
                     yield {"type": "usage", **data.get("usage", {})}
                     msg = data["choices"][0]["message"]
                     s["history"].append(msg)   # kept whole: Gemini needs its thought signatures back

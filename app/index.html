@@ -1,0 +1,20 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Twiggy Genie</title>
+<style>body{font:15px system-ui;max-width:900px;margin:auto;padding:12px;display:flex;gap:16px;flex-wrap:wrap}main{flex:2;min-width:280px}aside{flex:1;min-width:220px}#log div{white-space:pre-wrap;padding:8px;margin:6px 0;border-radius:8px;background:#8882}input,select,button{font:inherit;padding:8px;margin:2px}#log .me{background:#f806}.tool{font:12px monospace}</style>
+<main><h2>Twiggy Genie</h2>
+<div id=auth><input id=email placeholder=email value=demo@twiggy.test><input id=password type=password placeholder=password value=demo1234><br>
+New account: <select id=city><option>Bengaluru<option>Mumbai<option>Delhi<option>Hyderabad<option>Chennai<option>Pune</select><select id=diet><option>veg<option>jain<option>eggetarian<option>nonveg</select><input id=allergens placeholder="allergens, comma separated"><input id=address placeholder=address><input id=budget type=number value=500><br>
+<button onclick="go('login')">Log in</button><button onclick="go('signup')">Sign up</button></div>
+<div id=log></div><input id=q placeholder="Order something spicy under 300" style="width:75%"><button id=send>Send</button></main>
+<aside><h3>Cart</h3><div id=cart>Empty</div></aside>
+<script>
+let token;const $=i=>document.getElementById(i);
+function add(t,c){const d=document.createElement('div');d.textContent=t;d.className=c||'';$('log').append(d);d.scrollIntoView()}
+async function go(k){const b={email:$('email').value,password:$('password').value,profile:{city:$('city').value,diet:$('diet').value,allergens:$('allergens').value.split(',').filter(x=>x.trim()),address:$('address').value,budget:+$('budget').value}};
+const j=await(await fetch('/api/'+k,{method:'POST',body:JSON.stringify(b)})).json();if(j.token){token=j.token;$('auth').hidden=true;add('Hi! What would you like to eat?')}else add(j.error)}
+async function send(){const t=$('q').value.trim();if(!t||!token)return add('Log in first, then type a request.');$('q').value='';add(t,'me');$('send').disabled=true;
+try{const r=await fetch('/api/chat',{method:'POST',headers:{Authorization:'Bearer '+token},body:JSON.stringify({text:t})});const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
+for(;;){const{value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});const parts=buf.split('\n\n');buf=parts.pop();
+for(const p of parts){const e=JSON.parse(p.slice(6));if(e.type=='tool')add('→ '+e.name+' '+JSON.stringify(e.args),'tool');if(e.type=='result')add((e.ok?'✓ ':'✗ ')+e.name,'tool');if(e.type=='reply'||e.type=='error')add(e.text);
+if(e.type=='cart')$('cart').textContent=e.items?.length?e.items.map(i=>i.quantity+' × '+i.name+' ₹'+i.price).join(', ')+' | Total ₹'+e.total:'Empty'}}}catch(x){add('Connection failed, try again.')}$('send').disabled=false}
+$('send').onclick=send;$('q').onkeydown=e=>{if(e.key=='Enter'&&!$('send').disabled)send()};
+</script>
